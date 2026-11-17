@@ -137,16 +137,31 @@ function FormFields({
   values,
   setValues,
   rows,
+  kind,
 }: {
   fields: Field[];
   values: Data;
   setValues: (d: Data) => void;
   rows: Row[];
+  kind?: string;
 }) {
   return (
     <div className="form-grid">
       {fields.map((f) => {
-        const choices = f.ref ? selectableReferences(rows, f.ref) : [];
+        const choices = f.ref
+          ? selectableReferences(rows, f.ref).filter((item) =>
+              kind === "progress" && f.key === "studentId"
+                ? Boolean(values.classId) &&
+                  rows.some(
+                    (enrollment) =>
+                      enrollment.kind === "enrollments" &&
+                      !enrollment.archived &&
+                      enrollment.data.classId === values.classId &&
+                      enrollment.data.studentId === item.id,
+                  )
+                : true,
+            )
+          : [];
         return (
         <label className={f.type === "textarea" ? "wide" : ""} key={f.key}>
           {f.label}
@@ -157,17 +172,25 @@ function FormFields({
                 required={f.required}
                 value={values[f.key] || ""}
                 onChange={(e) =>
-                  setValues({ ...values, [f.key]: e.target.value })
+                  setValues(
+                    kind === "progress" && f.key === "classId"
+                      ? { ...values, classId: e.target.value, studentId: "" }
+                      : { ...values, [f.key]: e.target.value },
+                  )
                 }
               >
                 <option value="">
-                  {choices.length ? `Pilih ${f.label.toLowerCase()}` : `Belum ada ${f.label.toLowerCase()}`}
+                  {kind === "progress" && f.key === "studentId" && !values.classId
+                    ? "Pilih kelas terlebih dahulu"
+                    : choices.length
+                      ? `Pilih ${f.label.toLowerCase()}`
+                      : `Belum ada ${f.label.toLowerCase()}`}
                 </option>
                 {choices.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.data.name || r.id}
                     {f.ref === "classes" &&
-                    fields.some((field) => field.key === "studentId") &&
+                    kind === "enrollments" &&
                     rows.filter(
                       (enrollment) =>
                         enrollment.kind === "enrollments" &&
@@ -182,9 +205,13 @@ function FormFields({
               </select>
               {!choices.length && (
                 <small role="status" className="field-hint">
-                  {f.ref === "classes"
-                    ? "Belum ada kelas aktif. Buat kelas terlebih dahulu."
-                    : `Belum ada data ${f.label.toLowerCase()} aktif. Tambahkan datanya terlebih dahulu.`}
+                  {kind === "progress" && f.key === "studentId"
+                    ? values.classId
+                      ? "Belum ada siswa terdaftar di kelas ini. Daftarkan siswa melalui menu Pendaftaran kelas."
+                      : "Pilih kelas terlebih dahulu untuk menampilkan siswa."
+                    : f.ref === "classes"
+                      ? "Belum ada kelas aktif. Buat kelas terlebih dahulu."
+                      : `Belum ada data ${f.label.toLowerCase()} aktif. Tambahkan datanya terlebih dahulu.`}
                 </small>
               )}
               {Boolean(values[f.key]) &&
@@ -910,11 +937,7 @@ export default function Workspace() {
                 />
               </label>
             )}
-            {def &&
-              !(
-                user.role === "admin" && ["programs", "teachers"].includes(page)
-              ) &&
-              user.role !== "teacher" && (
+            {def && canWrite && !archived && (
                 <button className="primary" onClick={() => add(page)}>
                   <Plus size={18} />
                   Tambah {def.singular}
@@ -1398,7 +1421,7 @@ export default function Workspace() {
                       : "Tambahkan data atau impor menggunakan template Excel."
                   }
                   onAdd={
-                    !archived && canWrite && user.role !== "teacher"
+                    !archived && canWrite
                       ? () => add(page)
                       : undefined
                   }
@@ -2867,11 +2890,17 @@ export default function Workspace() {
                           ]
                         : []),
                     ]
-                  : definitions[form.kind].fields
+                  : form.kind === "progress"
+                    ? [
+                        ...definitions.progress.fields.filter((f) => f.key === "classId"),
+                        ...definitions.progress.fields.filter((f) => f.key !== "classId"),
+                      ]
+                    : definitions[form.kind].fields
               }
               values={values}
               setValues={setValues}
               rows={rows}
+              kind={form.kind}
             />
             <div className="form-footer">
               <button
