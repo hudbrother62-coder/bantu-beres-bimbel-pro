@@ -46,7 +46,14 @@ import {
   canAccess,
   selectableReferences,
 } from "../lib/domain";
-import { downloadExcel, readExcel, templateFor } from "../lib/excel";
+import {
+  downloadExcel,
+  exportHeadersFor,
+  exportRowsFor,
+  paymentRowsForExport,
+  readExcel,
+  templateFor,
+} from "../lib/excel";
 import Modal from "./modal";
 import OtpPasswordRecovery from "./otp-password-recovery";
 const navigation = [
@@ -1278,7 +1285,8 @@ export default function Workspace() {
                   onClick={() =>
                     downloadExcel(
                       page,
-                      tableRows.map((r) => ({ id: r.id, ...r.data })),
+                      exportRowsFor(page, tableRows, rows),
+                      exportHeadersFor(page),
                     ).catch((e) => setError(e.message))
                   }
                 >
@@ -1602,9 +1610,14 @@ export default function Workspace() {
                     onClick={() =>
                       downloadExcel(
                         "agenda-" + month,
-                        kindRows("agendas")
-                          .filter((a) => a.data.date.startsWith(month))
-                          .map((a) => a.data),
+                        exportRowsFor(
+                          "agendas",
+                          kindRows("agendas").filter((a) =>
+                            a.data.date.startsWith(month),
+                          ),
+                          rows,
+                        ),
+                        exportHeadersFor("agendas"),
                       )
                     }
                   >
@@ -2153,12 +2166,12 @@ export default function Workspace() {
                   onClick={() =>
                     downloadExcel(
                       "pembayaran-" + month,
-                      kindRows("payments")
-                        .filter((r) => r.data.date.startsWith(month))
-                        .map((r) => ({
-                          ...r.data,
-                          siswa: named(r.data.studentId),
-                        })),
+                      paymentRowsForExport(
+                        kindRows("payments").filter((r) =>
+                          r.data.date.startsWith(month),
+                        ),
+                        rows,
+                      ),
                     )
                   }
                 >
