@@ -172,12 +172,18 @@ export async function readExcel(file: File) {
         throw new Error(
           `Baris ${n}: formula tidak diterima. Gunakan nilai biasa.`,
         );
+      const text = String(c.text ?? "").trim();
+      const timeText = /^(\d{1,2})[:.](\d{2})(?::\d{2})?$/.exec(text);
       obj[k] =
-        c.value instanceof Date
-          ? c.value.toISOString().slice(0, 10)
-          : typeof c.value === "number"
-            ? c.value
-            : c.text;
+        timeText && /jam|time/i.test(k)
+          ? `${timeText[1].padStart(2, "0")}:${timeText[2]}`
+          : c.value instanceof Date
+            ? /jam|time/i.test(k) || /h/i.test(String(c.numFmt || ""))
+              ? c.value.toISOString().slice(11, 16)
+              : c.value.toISOString().slice(0, 10)
+            : typeof c.value === "number"
+              ? c.value
+              : text;
     });
     if (Object.values(obj).some((v) => v !== "")) result.push(obj);
   });
@@ -186,18 +192,13 @@ export async function readExcel(file: File) {
 export function templateFor(kind: string, rows: Row[]) {
   const def = definitions[kind];
   const guide = def.fields.map((f) => ({
-    column: f.key,
-    help: `${f.label}${f.required ? " (wajib)" : ""}${f.options ? " — " + f.options.join(", ") : ""}${f.ref ? " — gunakan ID dari sheet Referensi / ekspor " + definitions[f.ref].title : ""}`,
+    column: f.label,
+    help: `${f.required ? "Wajib diisi. " : ""}${f.options ? "Pilihan: " + f.options.join(", ") + ". " : ""}${f.ref ? "Tulis nama persis seperti di menu " + definitions[f.ref].title + "." : ""}`,
   }));
   return downloadExcel(
     "template-" + kind,
     [],
-    def.fields.map((f) => f.key),
-    [
-      ...guide,
-      ...rows
-        .filter((r) => !r.archived && def.fields.some((f) => f.ref === r.kind))
-        .map((r) => ({ column: r.id, help: r.kind + " / " + r.data.name })),
-    ],
+    def.fields.map((f) => f.label),
+    guide,
   );
 }

@@ -6,6 +6,7 @@ import {
   Role,
   canAccess,
   definitions,
+  normalizeImportData,
   validateData,
   today,
   invoiceBalance,
@@ -198,6 +199,35 @@ export async function saveRecord(
     return result;
   });
 }
+function resolveImportReferences(kind: string, input: Data, rows: Row[]) {
+  const out = normalizeImportData(kind, input);
+  for (const f of definitions[kind].fields) {
+    if (!f.ref || !out[f.key]) continue;
+    const value = String(out[f.key]).trim();
+    if (rows.some((r) => r.id === value && r.kind === f.ref && !r.archived)) {
+      out[f.key] = value;
+      continue;
+    }
+    const wanted = value.toLowerCase().replace(/\s+/g, " ");
+    const matches = rows.filter(
+      (r) =>
+        r.kind === f.ref &&
+        !r.archived &&
+        String(r.data.name ?? "").trim().toLowerCase().replace(/\s+/g, " ") ===
+          wanted,
+    );
+    if (matches.length === 1) out[f.key] = matches[0].id;
+    else if (matches.length > 1)
+      throw new Error(
+        `${f.label} "${value}" ada ${matches.length} data sama. Samakan nama di data induk dulu.`,
+      );
+    else
+      throw new Error(
+        `${f.label} "${value}" tidak ditemukan. Buat dulu di menu ${definitions[f.ref].title}, lalu impor lagi.`,
+      );
+  }
+  return out;
+}
 export async function bulkImport(
   db: any,
   u: User,
@@ -215,7 +245,10 @@ export async function bulkImport(
     const rows = await allRows(tx, u);
     for (let i = 0; i < inputs.length; i++) {
       try {
-        const d = validateData(kind, inputs[i]);
+        const d = validateData(
+          kind,
+          resolveImportReferences(kind, inputs[i], rows),
+        );
         checkReferences(kind, d, rows, u);
         if (
           rows.some(

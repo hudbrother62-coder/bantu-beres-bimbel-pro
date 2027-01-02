@@ -298,9 +298,43 @@ export function cashReport(
     .reduce((a, e) => a + Number(e.amount), 0);
   return { income, honor, expenses: out, profit: income - honor - out };
 }
-export function validateData(kind: string, input: Data) {
+const headerKey = (value: unknown) =>
+  String(value ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
+/** Terima header template lama (name/programId) dan header manusia (Nama kelas/Program). */
+export function normalizeImportData(kind: string, input: Data): Data {
+  const def = definitions[kind];
+  if (!def) return input;
+  const byHeader = new Map<string, any>();
+  for (const [header, value] of Object.entries(input || {}))
+    byHeader.set(headerKey(header), value);
+  const out: Data = { ...input };
+  for (const f of def.fields) {
+    if (out[f.key] !== undefined && out[f.key] !== "") continue;
+    const aliases = [
+      f.key,
+      f.label,
+      f.label.replace(/\s*\([^)]*\)\s*/g, " "),
+      f.ref ? definitions[f.ref]?.singular : "",
+      f.ref ? definitions[f.ref]?.title : "",
+    ];
+    for (const alias of aliases) {
+      const value = byHeader.get(headerKey(alias));
+      if (value !== undefined && value !== "") {
+        out[f.key] = value;
+        break;
+      }
+    }
+  }
+  return out;
+}
+export function validateData(kind: string, rawInput: Data) {
   const def = definitions[kind];
   if (!def) throw new Error("Jenis data tidak tersedia.");
+  const input = normalizeImportData(kind, rawInput);
   const out: Data = {};
   for (const f of def.fields) {
     let v = input[f.key];
